@@ -11,6 +11,9 @@ namespace constants {
     constexpr int BACKLOG = 128;
     constexpr int INVALID_FD = -1;
     constexpr std::size_t BUFFER_SIZE = 4096;
+    // GRILL: fixed 8, not hardware_concurrency(). Handlers are shallow
+    // (route + string copy + send) so 8 saturates 10k conns without
+    // oversubscribing small VMs. Queue absorbs bursts; 503 beyond 10k.
     constexpr std::size_t THREAD_POOL_SIZE = 8;
     constexpr std::size_t MAX_QUEUE_SIZE = 10000;
     constexpr int MAX_EVENTS = 64;

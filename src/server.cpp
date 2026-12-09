@@ -218,11 +218,6 @@ void TcpServer::handle_client(Socket& client) const {
     response.send(client);
 }
 
-void TcpServer::handle_client(Socket client) {
-    Socket& ref = client;
-    static_cast<const TcpServer*>(this)->handle_client(ref);
-}
-
 void TcpServer::run() {
     if (server_socket_.fd() < 0) {
         std::cerr << "Server socket not bound\n";
@@ -250,13 +245,20 @@ void TcpServer::run() {
 
     epoll_event events[constants::MAX_EVENTS];
 
+    // GRILL: level-triggered, not edge-triggered. LT re-fires while a fd is
+    // readable, so a handler that stops at EAGAIN never loses wakeups (ET
+    // requires draining to EAGAIN every visit). LT costs a redundant event
+    // or two; correctness > micro-benchmark here.
     while (running_.load()) {
-        int nfds = loop_->wait(events, constants::MAX_EVENTS, -1);
+        // 500ms timeout so request_stop() (signal) is noticed even if the
+        // signal did not interrupt epoll_wait.
+        int nfds = loop_->wait(events, constants::MAX_EVENTS, 500);
         if (nfds < 0) {
             if (errno == EINTR) continue;
             std::cerr << "epoll_wait error: " << std::strerror(errno) << "\n";
             break;
         }
+        if (nfds == 0) continue; // timeout - re-check running_
 
         for (int i = 0; i < nfds; ++i) {
             int fd = events[i].data.fd;
@@ -364,21 +366,25 @@ void TcpServer::run() {
         }
     }
 
-    // Cleanup
+    // Cleanup: close idle/incomplete connections, then drain workers.
+    // Enqueued requests already left conn_buffers_ - workers own those fds.
     for (auto& kv : conn_buffers_) {
         ::close(kv.first);
     }
     conn_buffers_.clear();
+    if (pool_) pool_->shutdown();
+}
+
+void TcpServer::request_stop() noexcept {
+    // Async-signal-safe: atomic store only, no locks, no I/O.
+    // run() notices the flag within its 500ms epoll timeout.
+    running_.store(false, std::memory_order_relaxed);
 }
 
 void TcpServer::shutdown() {
-    bool expected = true;
-    if (!running_.compare_exchange_strong(expected, false)) return;
-    // Wake epoll_wait by closing server socket or sending dummy event
-    // Close server socket to unblock accept, and also close epoll fd via loop reset
+    request_stop();
     if (server_socket_.fd() >= 0) {
         ::shutdown(server_socket_.fd(), SHUT_RDWR);
     }
     if (pool_) pool_->shutdown();
-    // EventLoop will be destroyed, closing epoll fd and waking wait with EBADF
 }

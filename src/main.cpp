@@ -9,9 +9,9 @@
 static TcpServer* g_server = nullptr;
 
 void signal_handler(int) {
+    // Async-signal-safe: flag flip only. No iostream/mutex in handler.
     if (g_server) {
-        std::cout << "\nShutting down...\n";
-        g_server->shutdown();
+        g_server->request_stop();
     }
 }
 
@@ -42,5 +42,6 @@ int main() {
     std::cout << "Waiting for clients to connect...\n";
     server.run();
 
+    std::cout << "Shutdown complete\n";
     return 0;
 }

@@ -26,13 +26,14 @@ public:
     bool bind(uint16_t port);
     bool listen(int backlog);
     Socket accept() const;
-    void handle_client(Socket& client) const; // legacy single-recv (used by workers)
-    void handle_client(Socket client);        // ownership version delegates to above
+    void handle_client(Socket& client) const;
     void add_route(std::string_view method, std::string_view path, Router::Handler handler);
 
     // Event-driven entry point: epoll reactor + thread pool
     void run();
     void shutdown();
+    // Async-signal-safe: only stores an atomic flag, no locks or I/O
+    void request_stop() noexcept;
 
 private:
     bool set_nonblocking(int fd) const;

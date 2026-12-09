@@ -4,6 +4,11 @@
 HttpResponse::HttpResponse(std::string raw) : raw_(std::move(raw)) {}
 
 HttpResponse HttpResponse::ok(std::string body) {
+    // GRILL: Connection: close by design - no keep-alive state machine.
+    // Each request = one connection; costs a TCP handshake per request but
+    // removes idle-socket timers, pipelining framing, and partial-read
+    // boundary bugs. Upgrade path: re-arm EPOLLIN on the same fd instead of
+    // closing, keep conn_buffers_ remainder, negotiate via request header.
     std::string response = std::string(constants::HTTP_200_RESPONSE);
     response += "Content-Type: text/plain\r\n";
     response += "Content-Length: " + std::to_string(body.size()) + "\r\n";
