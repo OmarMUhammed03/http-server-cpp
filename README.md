@@ -129,9 +129,6 @@ curl -i http://localhost:4221/echo/hello
 curl -i -H "User-Agent: curl/8.0" http://localhost:4221/user-agent
 curl -i http://localhost:4221/unknown   # → 404
 
-# POST with body (Content-Length framing)
-curl -i -X POST http://localhost:4221/echo/test --data "hello body"
-
 # CodeCrafters tests (requires `codecrafters` CLI)
 codecrafters submit
 codecrafters test
@@ -144,10 +141,13 @@ codecrafters test
 | `GET` | `/` | Health/root | `200` empty body |
 | `GET` | `/echo/{text}` | Echo suffix | `200` `text/plain` `{text}` |
 | `GET` | `/user-agent` | Reflect `User-Agent` header | `200` `text/plain` `<value>` |
-| `*` | `*` | Unmatched | `404` |
+| `*` | `*` | Unmatched path/method | `404` |
 | `*` | `*` | Overload (queue >10k) | `503` `Retry-After: 1` |
 
-All responses include `Content-Length` and `Connection: close` (keep-alive planned).
+Routes are registered in `src/main.cpp:31`. Request parsing already frames bodies via
+`Content-Length`, but only `GET` handlers are wired up so far — a `POST /echo/test`
+currently returns `404`. All responses include `Content-Length` and
+`Connection: close` (keep-alive planned).
 
 ## Implementation Notes
 
